@@ -42,6 +42,24 @@ func TestPollerFailure(t *testing.T) {
 	}
 }
 
+func TestPollerTimeout(t *testing.T) {
+	block := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-block
+	}))
+	defer srv.Close()
+	defer close(block)
+
+	p := NewPoller(20 * time.Millisecond)
+	results := p.Poll(context.Background(), []Endpoint{{Name: "slow", URL: srv.URL}})
+	if results[0].Err == nil {
+		t.Fatal("expected a timeout error")
+	}
+	if results[0].OK() {
+		t.Fatal("a timed out probe must not count as healthy")
+	}
+}
+
 func TestPollerKeepsOrder(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	defer srv.Close()
